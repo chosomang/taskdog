@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF7" />
+      <stop offset="100%" stop-color="#FBE7CE" />
+    </linearGradient>
+    <radialGradient id="fur" cx="48%" cy="32%" r="72%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="72%" stop-color="#FFF6EA" />
+      <stop offset="100%" stop-color="#F3DFC7" />
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <!-- 포인트 반짝이 -->
+  <circle cx="96" cy="108" r="10" fill="#F8C65B" opacity="0.85" />
+  <circle cx="422" cy="116" r="8" fill="#F59A6E" opacity="0.75" />
+  <!-- 귀 -->
+  <path d="M 148 212 L 138 106 Q 140 88 160 100 L 222 152 Z" fill="url(#fur)" stroke="#8C6B54" stroke-width="10" stroke-linejoin="round" />
+  <path d="M 158 190 L 154 126 L 204 158 Z" fill="#F7BCB7" />
+  <path d="M 364 212 L 374 106 Q 372 88 352 100 L 290 152 Z" fill="url(#fur)" stroke="#8C6B54" stroke-width="10" stroke-linejoin="round" />
+  <path d="M 354 190 L 358 126 L 308 158 Z" fill="#F7BCB7" />
+  <!-- 머리 -->
+  <path d="M 122 272 C 118 196, 178 140, 256 140 C 334 140, 394 196, 390 272 C 392 336, 344 388, 256 392 C 168 388, 120 336, 122 272 Z" fill="url(#fur)" stroke="#8C6B54" stroke-width="10" stroke-linejoin="round" />
+  <!-- 주둥이 -->
+  <ellipse cx="256" cy="312" rx="64" ry="44" fill="#FFFFFF" opacity="0.96" />
+  <!-- 볼 -->
+  <ellipse cx="172" cy="296" rx="24" ry="14" fill="#F9B5BC" opacity="0.65" />
+  <ellipse cx="340" cy="296" rx="24" ry="14" fill="#F9B5BC" opacity="0.65" />
+  <!-- 눈 -->
+  <ellipse cx="206" cy="264" rx="18" ry="20" fill="#342318" />
+  <circle cx="199" cy="256" r="6.5" fill="#FFFFFF" />
+  <ellipse cx="306" cy="264" rx="18" ry="20" fill="#342318" />
+  <circle cx="299" cy="256" r="6.5" fill="#FFFFFF" />
+  <!-- 코 -->
+  <path d="M 240 296 Q 256 286 272 296 Q 268 316 256 316 Q 244 316 240 296 Z" fill="#3B2920" />
+  <ellipse cx="251" cy="296" rx="5.5" ry="2.8" fill="#FFFFFF" opacity="0.72" />
+  <!-- 입 -->
+  <path d="M 228 320 Q 242 336 256 321 Q 270 336 284 320" fill="none" stroke="#5B3F2E" stroke-width="7.5" stroke-linecap="round" />
+  <path d="M 244 327 Q 256 354 268 327 Z" fill="#F49AA4" stroke="#5B3F2E" stroke-width="4" stroke-linejoin="round" />
+  <!-- 빨간 리본 포인트 -->
+  <g transform="translate(318, 134) rotate(14)">
+    <path d="M -8 0 C -26 -28, -56 -26, -54 0 C -56 26, -26 26, -8 4 Z" fill="#F04D61" stroke="#7A1D2B" stroke-width="6" stroke-linejoin="round" />
+    <path d="M 8 0 C 26 -28, 56 -26, 54 0 C 56 26, 26 26, 8 4 Z" fill="#F04D61" stroke="#7A1D2B" stroke-width="6" stroke-linejoin="round" />
+    <rect x="-13" y="-13" width="26" height="28" rx="9" fill="#E33C50" stroke="#7A1D2B" stroke-width="6" />
+  </g>
+</svg>

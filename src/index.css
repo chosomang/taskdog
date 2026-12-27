@@ -1,0 +1,343 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #fff5e8;
+    color: #423026;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  input,
+  select {
+    font-family: inherit;
+  }
+}
+
+/* ================================
+ * 강아지 스테이지 커스텀 애니메이션
+ * ================================ */
+
+/* 기본 대기: 숨 쉬기 + 살짝 통통 튀기 */
+@keyframes dog-idle {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1, 1);
+  }
+  45% {
+    transform: translateY(-4px) scale(1.015, 0.99);
+  }
+  70% {
+    transform: translateY(1px) scale(0.992, 1.012);
+  }
+}
+
+/* 바닥 그림자 숨 쉬기 연동 */
+@keyframes shadow-idle {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.24;
+  }
+  45% {
+    transform: scaleX(0.92);
+    opacity: 0.16;
+  }
+}
+
+/* 퀘스트 완료: 신나서 점프 */
+@keyframes dog-jump {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+  16% {
+    transform: translateY(6px) scale(1.08, 0.88);
+  }
+  38% {
+    transform: translateY(-34px) scale(0.94, 1.09) rotate(-3deg);
+  }
+  58% {
+    transform: translateY(2px) scale(1.07, 0.91) rotate(2deg);
+  }
+  74% {
+    transform: translateY(-16px) scale(0.97, 1.04) rotate(-2deg);
+  }
+  88% {
+    transform: translateY(2px) scale(1.03, 0.96);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+/* 퀘스트 완료 시 그림자 축소 */
+@keyframes shadow-jump {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.24;
+  }
+  38% {
+    transform: scaleX(0.62);
+    opacity: 0.1;
+  }
+  58% {
+    transform: scaleX(1.05);
+    opacity: 0.26;
+  }
+  74% {
+    transform: scaleX(0.76);
+    opacity: 0.14;
+  }
+}
+
+/* 간식 먹기: 좌우 흔들며 냠냠 */
+@keyframes dog-eat {
+  0% {
+    transform: rotate(0deg) translateY(0px) scale(1, 1);
+  }
+  14% {
+    transform: rotate(-6deg) translateY(-4px) scale(1.04, 0.97);
+  }
+  28% {
+    transform: rotate(6deg) translateY(2px) scale(0.98, 1.03);
+  }
+  42% {
+    transform: rotate(-5deg) translateY(-3px) scale(1.04, 0.97);
+  }
+  56% {
+    transform: rotate(5deg) translateY(2px) scale(0.98, 1.03);
+  }
+  72% {
+    transform: rotate(-3deg) translateY(-2px) scale(1.02, 0.99);
+  }
+  86% {
+    transform: rotate(2deg) translateY(0px) scale(1.01, 1);
+  }
+  100% {
+    transform: rotate(0deg) translateY(0px) scale(1, 1);
+  }
+}
+
+/* 쓰다듬기 / 클릭 반응 */
+@keyframes dog-pet {
+  0% {
+    transform: scale(1, 1);
+  }
+  25% {
+    transform: scale(1.08, 0.92) translateY(4px);
+  }
+  55% {
+    transform: scale(0.96, 1.05) translateY(-8px);
+  }
+  80% {
+    transform: scale(1.03, 0.98);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+/* 위로 떠오르며 사라지는 파티클/하트/반짝이 */
+@keyframes float-particle {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.55) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--drift-x, 0px) * 0.25), -18px) scale(1.12)
+      rotate(var(--rot, 10deg));
+  }
+  75% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--drift-x, 0px)), -98px) scale(0.85)
+      rotate(calc(var(--rot, 10deg) * -1));
+  }
+}
+
+/* 플로팅 텍스트 (+포만감 / +친밀도 / 보상) */
+@keyframes float-label {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.88);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, -14px) scale(1.05);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -50px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -72px) scale(0.96);
+  }
+}
+
+/* 토스트 등장 */
+@keyframes toast-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+/* 은은한 배경 구름/반짝이 */
+@keyframes twinkle-soft {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.15);
+  }
+}
+
+/* 칭찬 말풍선 팝 등장 */
+@keyframes praise-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(6px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.06) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* 카드/탭 전환 페이드 */
+@keyframes fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 꼬리 흔들기 (SVG 내부) */
+@keyframes tail-wag {
+  0%,
+  100% {
+    transform: rotate(-8deg);
+  }
+  50% {
+    transform: rotate(14deg);
+  }
+}
+
+/* 강아지 눈 깜빡임 (SVG 내부) */
+@keyframes eye-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.12);
+  }
+}
+
+.animate-dog-idle {
+  animation: dog-idle 2.8s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.animate-dog-jump {
+  animation: dog-jump 0.95s cubic-bezier(0.28, 0.84, 0.42, 1) forwards;
+  transform-origin: center bottom;
+}
+
+.animate-dog-eat {
+  animation: dog-eat 0.95s ease-in-out forwards;
+  transform-origin: center bottom;
+}
+
+.animate-dog-pet {
+  animation: dog-pet 0.55s ease-out forwards;
+  transform-origin: center bottom;
+}
+
+.animate-shadow-idle {
+  animation: shadow-idle 2.8s ease-in-out infinite;
+}
+
+.animate-shadow-jump {
+  animation: shadow-jump 0.95s cubic-bezier(0.28, 0.84, 0.42, 1) forwards;
+}
+
+.animate-float-particle {
+  animation: float-particle var(--dur, 1.15s) ease-out forwards;
+}
+
+.animate-float-label {
+  animation: float-label 1.55s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+
+.animate-toast-in {
+  animation: toast-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+.animate-twinkle {
+  animation: twinkle-soft 3.2s ease-in-out infinite;
+}
+
+.animate-fade-up {
+  animation: fade-up 0.26s ease-out forwards;
+}
+
+.animate-praise-pop {
+  animation: praise-pop 0.42s cubic-bezier(0.22, 1.28, 0.36, 1) forwards;
+}
+
+.dog-tail {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: tail-wag 1.4s ease-in-out infinite;
+}
+
+.dog-tail-fast {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: tail-wag 0.28s ease-in-out infinite;
+}
+
+.dog-eye {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: eye-blink 4.2s ease-in-out infinite;
+}
+
+/* 얇고 따뜻한 스크롤바 */
+.custom-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.custom-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(173, 148, 133, 0.4);
+  border-radius: 9999px;
+}
