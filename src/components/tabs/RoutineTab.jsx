@@ -182,11 +182,12 @@ export default function RoutineTab({
       const parsed = parseDateStr(dateStr);
       const isToday = dateStr === todayStr;
       const isFuture = dateStr > todayStr;
-      const isAllClear =
-        (isToday && (allClearedToday || bonusClaimedToday)) ||
-        (!isFuture && dateStr === lastRoutineAllClearDate);
-      const isPartialToday = isToday && !isAllClear && completedCount > 0;
+      const isAllClear = isToday
+        ? allClearedToday
+        : !isFuture && dateStr === lastRoutineAllClearDate;
+      const isPartialToday = isToday && !allClearedToday && completedCount > 0;
       const inStreak =
+        !isToday &&
         !isFuture &&
         Boolean(streakStartStr && streakEndStr && dateStr >= streakStartStr && dateStr <= streakEndStr);
 
@@ -241,7 +242,7 @@ export default function RoutineTab({
             {todayLabel}
           </p>
           <span className="text-[11px] font-bold text-sage-500 whitespace-nowrap tabular-nums">
-            {allClearedToday || bonusClaimedToday
+            {allClearedToday
               ? '오늘 완료'
               : completedCount > 0
                 ? `${completedCount}/${totalCount} 진행`
