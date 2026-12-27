@@ -341,3 +341,13 @@
   background: rgba(173, 148, 133, 0.4);
   border-radius: 9999px;
 }
+
+/* 가로 스크롤 카테고리 칩 스크롤바 숨김 */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

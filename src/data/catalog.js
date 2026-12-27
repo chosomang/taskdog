@@ -1,7 +1,10 @@
-// 앱 전체 데이터 카탈로그 (강아지 종류, 우선순위 보상, 간식, 악세서리, 샘플 퀘스트)
+import { getTodayDateStr } from '../utils/date';
+
+// 앱 전체 데이터 카탈로그 (강아지 종류, 우선순위 보상, 카테고리, 루틴, 간식, 악세서리, 샘플 데이터)
 
 export const XP_PER_LEVEL = 100;
 export const LEVEL_UP_BONUS_COINS = 30;
+export const ROUTINE_ALL_CLEAR_BONUS_COINS = 20;
 export const STORAGE_KEY = 'taskdog_state_v1';
 
 /**
@@ -84,6 +87,69 @@ export const PRIORITIES = {
 };
 
 export const PRIORITY_LIST = [PRIORITIES.S, PRIORITIES.A, PRIORITIES.B];
+
+/**
+ * 퀘스트 / 일일 루틴 공통 카테고리
+ */
+export const DEFAULT_CATEGORY = 'work';
+
+export const CATEGORIES = {
+  health: {
+    id: 'health',
+    label: '건강/운동',
+    shortLabel: '건강',
+    emoji: '💪',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    activeBtnClass: 'bg-emerald-500 text-white border-emerald-500 shadow-sm',
+  },
+  study: {
+    id: 'study',
+    label: '공부/자기계발',
+    shortLabel: '공부',
+    emoji: '📚',
+    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+    activeBtnClass: 'bg-sky-500 text-white border-sky-500 shadow-sm',
+  },
+  home: {
+    id: 'home',
+    label: '집안일/생활',
+    shortLabel: '생활',
+    emoji: '🏠',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+    activeBtnClass: 'bg-amber-500 text-white border-amber-500 shadow-sm',
+  },
+  work: {
+    id: 'work',
+    label: '업무/기타',
+    shortLabel: '업무/기타',
+    emoji: '💼',
+    badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
+    activeBtnClass: 'bg-violet-500 text-white border-violet-500 shadow-sm',
+  },
+};
+
+export const CATEGORY_LIST = [
+  CATEGORIES.health,
+  CATEGORIES.study,
+  CATEGORIES.home,
+  CATEGORIES.work,
+];
+
+export const CATEGORY_MAP = CATEGORIES;
+
+/**
+ * 스트릭 마일스톤 보상 (3일, 7일, 14일, 30일)
+ */
+export const STREAK_MILESTONES = [
+  { days: 3, coins: 15, emoji: '🔥', label: '3일 연속 달성!' },
+  { days: 7, coins: 40, emoji: '🏅', label: '7일 연속 달성!' },
+  { days: 14, coins: 80, emoji: '💎', label: '14일 연속 달성!' },
+  { days: 30, coins: 200, emoji: '👑', label: '30일 연속 달성!' },
+];
+
+export const STREAK_MILESTONE_MAP = Object.fromEntries(
+  STREAK_MILESTONES.map((m) => [m.days, m])
+);
 
 /**
  * 상점 간식 (소모품)
@@ -307,27 +373,73 @@ export const LEVEL_UP_PRAISE_MESSAGES = [
  */
 export function createSampleQuests() {
   const now = Date.now();
+  const today = getTodayDateStr();
   return [
     {
       id: `q-sample-1`,
       title: '오늘 가장 중요한 핵심 업무 끝내기',
       priority: 'S',
+      category: 'work',
+      dueDate: today,
       completed: false,
       createdAt: now - 3000,
+      earnedLevelUps: 0,
     },
     {
       id: `q-sample-2`,
       title: '물 500ml 마시고 10분 스트레칭하기',
       priority: 'A',
+      category: 'health',
+      dueDate: today,
       completed: false,
       createdAt: now - 2000,
+      earnedLevelUps: 0,
     },
     {
       id: `q-sample-3`,
       title: '책상 위 정리하고 환기하기',
       priority: 'B',
+      category: 'home',
+      dueDate: today,
       completed: false,
       createdAt: now - 1000,
+      earnedLevelUps: 0,
+    },
+  ];
+}
+
+/**
+ * 최초 1회만 기본 제공되는 샘플 일일 루틴 3개
+ */
+export function createSampleRoutines() {
+  const now = Date.now();
+  return [
+    {
+      id: 'r-sample-1',
+      title: '아침 물 1컵 마시기',
+      category: 'health',
+      priority: 'B',
+      completed: false,
+      createdAt: now - 3000,
+      earnedLevelUps: 0,
+    },
+    {
+      id: 'r-sample-2',
+      title: '영양제 챙겨 먹기',
+      category: 'health',
+      priority: 'A',
+      completed: false,
+      createdAt: now - 2000,
+      earnedLevelUps: 0,
+    },
+    {
+      id: 'r-sample-3',
+      title: '오늘 할 일 10초 점검하기',
+      category: 'study',
+      priority: 'B',
+      completed: false,
+      createdAt: now - 1000,
+      earnedLevelUps: 0,
     },
   ];
 }

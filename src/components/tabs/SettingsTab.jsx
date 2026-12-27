@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ACCESSORIES, DOG_BREEDS } from '../../data/catalog';
-import { exportStateAsJson } from '../../utils/storage';
+import { getTodayDateStr } from '../../utils/date';
+import { exportStateAsJson, getActiveStreakDays } from '../../utils/storage';
 import DogAvatar from '../dog/DogAvatar';
 
 async function copyTextSafely(text) {
@@ -26,6 +27,8 @@ export default function SettingsTab({
   state,
   dog,
   stats,
+  streak,
+  todayStr,
   ownedCount,
   totalCompletedCount,
   onChangeBreed,
@@ -66,7 +69,7 @@ export default function SettingsTab({
       const json = exportStateAsJson(state);
       const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
-      const dateStr = new Date().toISOString().slice(0, 10);
+      const dateStr = getTodayDateStr();
       const link = document.createElement('a');
       link.href = url;
       link.download = `taskdog-backup-${dateStr}.json`;
@@ -113,14 +116,22 @@ export default function SettingsTab({
       {/* 활동 요약 카드 */}
       <section className="rounded-3xl border border-cream-300/90 bg-white p-4 shadow-soft">
         <h2 className="text-sm font-bold text-cocoa-900 mb-3">📊 성장 기록</h2>
-        <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="grid grid-cols-2 gap-2 text-center">
           <div className="rounded-2xl bg-honey-100/70 py-2.5 px-2">
             <p className="font-display text-xl text-amber-700">Lv.{stats.level}</p>
             <p className="text-[10px] font-semibold text-cocoa-500 mt-0.5">현재 레벨</p>
           </div>
           <div className="rounded-2xl bg-sage-100/70 py-2.5 px-2">
             <p className="font-display text-xl text-sage-500">{totalCompletedCount}</p>
-            <p className="text-[10px] font-semibold text-cocoa-500 mt-0.5">완료 퀘스트</p>
+            <p className="text-[10px] font-semibold text-cocoa-500 mt-0.5">누적 완료</p>
+          </div>
+          <div className="rounded-2xl bg-orange-50 py-2.5 px-2">
+            <p className="font-display text-xl text-orange-600">
+              🔥 {getActiveStreakDays(streak, todayStr)}일
+            </p>
+            <p className="text-[10px] font-semibold text-cocoa-500 mt-0.5">
+              연속 달성 (최장 {streak?.best || 0}일)
+            </p>
           </div>
           <div className="rounded-2xl bg-peach-50 py-2.5 px-2">
             <p className="font-display text-xl text-peach-600">
@@ -197,7 +208,7 @@ export default function SettingsTab({
         <div>
           <h2 className="text-sm font-bold text-cocoa-900">💾 데이터 백업 / 복원 (JSON)</h2>
           <p className="text-[11px] text-cocoa-500 mt-0.5">
-            기기 변경이나 브라우저 캐시 삭제 전에 JSON으로 안전하게 백업해 두세요.
+            퀘스트(날짜/카테고리), 루틴, 스트릭, 옷장 기록이 모두 JSON에 안전하게 포함됩니다.
           </p>
         </div>
 
@@ -255,7 +266,7 @@ export default function SettingsTab({
                 rows={4}
                 value={backupText}
                 onChange={(e) => setBackupText(e.target.value)}
-                placeholder='{"version":1,"dog":{...},"stats":{...},"quests":[...]}'
+                placeholder='{"version":2,"dog":{...},"stats":{...},"quests":[...],"routines":[...],"streak":{...}}'
                 className="w-full rounded-2xl border border-cream-300 bg-cream-50 p-3 text-xs font-mono text-cocoa-900 placeholder:text-cocoa-400 focus:border-peach-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-peach-100"
               />
               <button

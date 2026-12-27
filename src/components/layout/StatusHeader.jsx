@@ -1,23 +1,45 @@
 import React from 'react';
 import { XP_PER_LEVEL } from '../../data/catalog';
+import { getActiveStreakDays } from '../../utils/storage';
 import ProgressBar from '../ui/ProgressBar';
 
 /**
  * 상단 상태 바:
- * 강아지 이름, 현재 레벨(Lv), 경험치(XP) 게이지, 보유 코인(💰), 친밀도/기분 게이지(❤️), 배고픔 게이지(🍖)
+ * 강아지 이름, 현재 레벨(Lv), 연속 달성일(🔥 N일째), 경험치(XP) 게이지, 보유 코인(💰), 친밀도/기분 게이지(❤️), 배고픔 게이지(🍖)
  */
-export default function StatusHeader({ dog, stats }) {
+export default function StatusHeader({ dog, stats, streak, todayStr }) {
+  const streakDays = getActiveStreakDays(streak, todayStr);
+  const completedToday = streak?.lastCompletedDate === todayStr;
+
   return (
     <header className="rounded-3xl border border-cream-300/90 bg-white/95 px-4 py-3 shadow-soft backdrop-blur-sm">
-      {/* 첫 줄: 이름 + 레벨 + 보유 코인 */}
+      {/* 첫 줄: 이름 + 레벨 + 스트릭 + 보유 코인 */}
       <div className="flex items-center justify-between gap-2 mb-2.5">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <span className="inline-flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-honey-400 to-peach-400 px-2.5 py-0.5 text-xs font-extrabold text-white shadow-sm">
             Lv.{stats.level}
           </span>
           <h1 className="font-display text-xl leading-none text-cocoa-900 truncate pt-0.5">
             {dog.name}
           </h1>
+          <span
+            className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border px-2 py-0.5 text-[11px] font-extrabold leading-none tabular-nums ${
+              streakDays > 0
+                ? completedToday
+                  ? 'border-orange-300 bg-gradient-to-r from-orange-100 to-amber-100 text-orange-700'
+                  : 'border-orange-200 bg-orange-50 text-orange-600'
+                : 'border-cream-300 bg-cream-100 text-cocoa-500'
+            }`}
+            title={
+              streak?.best
+                ? `최장 연속 달성: ${streak.best}일`
+                : '매일 퀘스트 또는 루틴을 1개 이상 완료하면 스트릭이 올라가요!'
+            }
+            aria-label={`연속 달성 ${streakDays}일째`}
+          >
+            <span className={streakDays > 0 ? '' : 'grayscale opacity-70'}>🔥</span>
+            <span>{streakDays}일째</span>
+          </span>
         </div>
 
         <div

@@ -2,18 +2,23 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ACCESSORY_MAP,
   BREED_MAP,
+  DEFAULT_CATEGORY,
   LEVEL_UP_PRAISE_MESSAGES,
   QUEST_PRAISE_MESSAGES,
+  ROUTINE_ALL_CLEAR_BONUS_COINS,
   S_QUEST_PRAISE_MESSAGES,
   SLOT_MAP,
 } from './data/catalog';
+import { getTodayDateStr, isValidDateStr } from './utils/date';
 import {
   applyQuestCompletion,
+  applyStreakProgress,
   clamp,
   clearState,
   createDefaultState,
   loadState,
   parseAndValidateBackup,
+  resetDailyRoutinesIfNeeded,
   revertQuestCompletion,
   saveState,
 } from './utils/storage';
@@ -22,6 +27,7 @@ import StatusHeader from './components/layout/StatusHeader';
 import BottomNav from './components/layout/BottomNav';
 import DogStage from './components/dog/DogStage';
 import QuestTab from './components/tabs/QuestTab';
+import RoutineTab from './components/tabs/RoutineTab';
 import ShopTab from './components/tabs/ShopTab';
 import ClosetTab from './components/tabs/ClosetTab';
 import SettingsTab from './components/tabs/SettingsTab';
@@ -44,6 +50,7 @@ function createParticles(symbols, count = 8, spread = 46) {
 
 export default function App() {
   const [state, setState] = useState(() => loadState());
+  const [todayStr, setTodayStr] = useState(() => getTodayDateStr());
   const [activeTab, setActiveTab] = useState('quests');
   const [reaction, setReaction] = useState({ type: 'idle', seq: 0 });
   const [praise, setPraise] = useState(null);
@@ -63,6 +70,34 @@ export default function App() {
       saveState(state);
     }
   }, [state]);
+
+  // 자정 경과 또는 앱 복귀 시 일일 루틴 자동 초기화
+  useEffect(() => {
+    const syncDateAndRoutines = () => {
+      const currentToday = getTodayDateStr();
+      setTodayStr((prev) => (prev === currentToday ? prev : currentToday));
+      setState((prev) => {
+        if (prev.lastRoutineResetDate === currentToday) return prev;
+        return resetDailyRoutinesIfNeeded(prev, currentToday);
+      });
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncDateAndRoutines();
+      }
+    };
+
+    const intervalId = setInterval(syncDateAndRoutines, 30000);
+    window.addEventListener('focus', syncDateAndRoutines);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('focus', syncDateAndRoutines);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
 
   // 언마운트 시 타이머 정리
   useEffect(() => {
@@ -193,11 +228,13 @@ export default function App() {
 
   // 퀘스트 추가
   const handleAddQuest = useCallback(
-    ({ title, priority }) => {
+    ({ title, priority, category = DEFAULT_CATEGORY, dueDate = null }) => {
       const newQuest = {
         id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         title,
         priority,
+        category,
+        dueDate: isValidDateStr(dueDate) ? dueDate : null,
         completed: false,
         createdAt: Date.now(),
         earnedLevelUps: 0,
@@ -211,6 +248,48 @@ export default function App() {
     [showToast]
   );
 
+  // 퀘스트 수정
+  const handleUpdateQuest = useCallback(
+    (questId, { title, priority, category, dueDate }) => {
+      setState((prev) => ({
+        ...prev,
+        quests: prev.quests.map((q) =>
+          q.id === questId
+            ? {
+                ...q,
+                title,
+                priority,
+                category: category || DEFAULT_CATEGORY,
+                dueDate: isValidDateStr(dueDate) ? dueDate : null,
+              }
+            : q
+        ),
+      }));
+      showToast('퀘스트를 수정했어요!', 'success', '✏️', 1800);
+    },
+    [showToast]
+  );
+
+  // 지난 미완료 퀘스트 일괄 오늘로 이동
+  const handleMoveOverdueToToday = useCallback(() => {
+    const currentToday = getTodayDateStr();
+    const overdueCount = state.quests.filter(
+      (q) => !q.completed && isValidDateStr(q.dueDate) && q.dueDate < currentToday
+    ).length;
+
+    if (overdueCount === 0) return;
+
+    setState((prev) => ({
+      ...prev,
+      quests: prev.quests.map((q) =>
+        !q.completed && isValidDateStr(q.dueDate) && q.dueDate < currentToday
+          ? { ...q, dueDate: currentToday }
+          : q
+      ),
+    }));
+    showToast(`지난 퀘스트 ${overdueCount}개를 오늘로 옮겼어요!`, 'success', '📅', 2400);
+  }, [showToast, state.quests]);
+
   // 퀘스트 완료 / 되돌리기 토글
   const handleToggleQuest = useCallback(
     (questId) => {
@@ -218,26 +297,41 @@ export default function App() {
       if (!target) return;
 
       if (!target.completed) {
-        // 완료 처리: 코인 & XP 지급, 레벨업 확인
+        const currentToday = getTodayDateStr();
         const result = applyQuestCompletion(state.stats, target.priority);
-        const { rewardCoins, rewardXp, levelUps, bonusCoins, nextStats } = result;
+        const { rewardCoins, rewardXp, levelUps, bonusCoins, nextStats: baseNextStats } = result;
+        const streakResult = applyStreakProgress(state.streak, currentToday);
+        const milestoneCoins = streakResult.milestone ? streakResult.milestone.coins : 0;
+        const nextStats =
+          milestoneCoins > 0
+            ? { ...baseNextStats, coins: baseNextStats.coins + milestoneCoins }
+            : baseNextStats;
+
         const now = Date.now();
         const isLevelUp = levelUps > 0;
+        const isMilestone = Boolean(streakResult.milestone);
 
-        setState((prev) => ({
-          ...prev,
-          stats: nextStats,
-          totalCompletedCount: prev.totalCompletedCount + 1,
-          quests: prev.quests.map((q) =>
-            q.id === questId ? { ...q, completed: true, earnedLevelUps: levelUps } : q
-          ),
-        }));
+        setTodayStr(currentToday);
+        setState((prev) => {
+          const synced = resetDailyRoutinesIfNeeded(prev, currentToday);
+          return {
+            ...synced,
+            stats: nextStats,
+            streak: streakResult.nextStreak,
+            totalCompletedCount: synced.totalCompletedCount + 1,
+            quests: synced.quests.map((q) =>
+              q.id === questId ? { ...q, completed: true, earnedLevelUps: levelUps } : q
+            ),
+          };
+        });
 
         triggerReaction('jump', {
           particles: createParticles(
-            isLevelUp ? ['🎉', '✨', '💖', '⭐', '👑'] : ['✨', '💖', '⭐', '💕'],
-            isLevelUp ? 14 : 9,
-            isLevelUp ? 62 : 48
+            isLevelUp || isMilestone
+              ? ['🎉', '✨', '💖', '⭐', '🔥', '👑']
+              : ['✨', '💖', '⭐', '💕'],
+            isLevelUp || isMilestone ? 14 : 9,
+            isLevelUp || isMilestone ? 62 : 48
           ),
           labels: [
             {
@@ -258,7 +352,18 @@ export default function App() {
                     colorClass: 'bg-gradient-to-r from-amber-400 to-peach-500 text-white border-amber-200',
                   },
                 ]
-              : []),
+              : isMilestone
+                ? [
+                    {
+                      id: `l-streak-${now}`,
+                      text: `🔥 ${streakResult.milestone.days}일 연속! (+${milestoneCoins}코인)`,
+                      x: 50,
+                      y: 12,
+                      delay: 0.14,
+                      colorClass: 'bg-gradient-to-r from-orange-500 to-amber-500 text-white border-orange-200',
+                    },
+                  ]
+                : []),
           ],
           duration: 1000,
         });
@@ -270,15 +375,18 @@ export default function App() {
           dogName: state.dog.name,
         });
 
-        showPraise(praiseMessage, isLevelUp || target.priority === 'S', isLevelUp ? 3600 : 2800);
+        showPraise(
+          praiseMessage,
+          isLevelUp || isMilestone || target.priority === 'S',
+          isLevelUp || isMilestone ? 3600 : 2800
+        );
 
-        if (isLevelUp) {
-          showToast(
-            `${praiseMessage} (+${bonusCoins} 보너스 코인)`,
-            'celebrate',
-            '🎊',
-            3800
-          );
+        const extras = [];
+        if (isLevelUp) extras.push(`Lv.${nextStats.level} 보너스 +${bonusCoins}코인`);
+        if (isMilestone) extras.push(`🔥 ${streakResult.milestone.label} +${milestoneCoins}코인`);
+
+        if (extras.length > 0) {
+          showToast(`${praiseMessage} (${extras.join(' · ')})`, 'celebrate', '🎊', 4000);
         } else {
           showToast(
             `${praiseMessage} (+${rewardCoins}코인 · +${rewardXp}XP)`,
@@ -307,7 +415,7 @@ export default function App() {
         showToast('퀘스트 완료를 되돌렸어요 (보상도 함께 조정됨)', 'info', '↩️', 2200);
       }
     },
-    [pickPraiseMessage, showPraise, showToast, state.dog.name, state.quests, state.stats, triggerReaction]
+    [pickPraiseMessage, showPraise, showToast, state.dog.name, state.quests, state.stats, state.streak, triggerReaction]
   );
 
   // 퀘스트 삭제
@@ -320,6 +428,215 @@ export default function App() {
       showToast('퀘스트를 삭제했어요', 'info', '🗑️', 1600);
     },
     [showToast]
+  );
+
+  // 일일 루틴 추가
+  const handleAddRoutine = useCallback(
+    ({ title, priority, category = DEFAULT_CATEGORY }) => {
+      const newRoutine = {
+        id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        title,
+        priority,
+        category,
+        completed: false,
+        createdAt: Date.now(),
+        earnedLevelUps: 0,
+      };
+      setState((prev) => ({
+        ...prev,
+        routines: [newRoutine, ...prev.routines],
+      }));
+      showToast('새 일일 루틴이 추가됐어요!', 'success', '🔁', 1800);
+    },
+    [showToast]
+  );
+
+  // 일일 루틴 수정
+  const handleUpdateRoutine = useCallback(
+    (routineId, { title, priority, category }) => {
+      setState((prev) => ({
+        ...prev,
+        routines: prev.routines.map((r) =>
+          r.id === routineId
+            ? {
+                ...r,
+                title,
+                priority,
+                category: category || DEFAULT_CATEGORY,
+              }
+            : r
+        ),
+      }));
+      showToast('루틴을 수정했어요!', 'success', '✏️', 1800);
+    },
+    [showToast]
+  );
+
+  // 일일 루틴 삭제
+  const handleDeleteRoutine = useCallback(
+    (routineId) => {
+      setState((prev) => ({
+        ...prev,
+        routines: prev.routines.filter((r) => r.id !== routineId),
+      }));
+      showToast('루틴을 삭제했어요', 'info', '🗑️', 1600);
+    },
+    [showToast]
+  );
+
+  // 일일 루틴 완료 / 되돌리기 토글
+  const handleToggleRoutine = useCallback(
+    (routineId) => {
+      const currentToday = getTodayDateStr();
+      const syncedState = resetDailyRoutinesIfNeeded(state, currentToday);
+      const target = syncedState.routines.find((r) => r.id === routineId);
+      if (!target) return;
+
+      if (!target.completed) {
+        const result = applyQuestCompletion(syncedState.stats, target.priority);
+        const { rewardCoins, rewardXp, levelUps, bonusCoins, nextStats: baseNextStats } = result;
+        const streakResult = applyStreakProgress(syncedState.streak, currentToday);
+        const milestoneCoins = streakResult.milestone ? streakResult.milestone.coins : 0;
+
+        const updatedRoutines = syncedState.routines.map((r) =>
+          r.id === routineId ? { ...r, completed: true, earnedLevelUps: levelUps } : r
+        );
+        const isAllClearNow =
+          updatedRoutines.length > 0 &&
+          updatedRoutines.every((r) => r.completed) &&
+          syncedState.lastRoutineAllClearDate !== currentToday;
+        const allClearCoins = isAllClearNow ? ROUTINE_ALL_CLEAR_BONUS_COINS : 0;
+
+        const nextStats = {
+          ...baseNextStats,
+          coins: baseNextStats.coins + milestoneCoins + allClearCoins,
+        };
+
+        const now = Date.now();
+        const isLevelUp = levelUps > 0;
+        const isMilestone = Boolean(streakResult.milestone);
+        const isBigCelebrate = isLevelUp || isMilestone || isAllClearNow;
+
+        setTodayStr(currentToday);
+        setState((prev) => {
+          const prevSynced = resetDailyRoutinesIfNeeded(prev, currentToday);
+          return {
+            ...prevSynced,
+            stats: nextStats,
+            streak: streakResult.nextStreak,
+            totalCompletedCount: prevSynced.totalCompletedCount + 1,
+            lastRoutineAllClearDate: isAllClearNow
+              ? currentToday
+              : prevSynced.lastRoutineAllClearDate,
+            routines: prevSynced.routines.map((r) =>
+              r.id === routineId ? { ...r, completed: true, earnedLevelUps: levelUps } : r
+            ),
+          };
+        });
+
+        triggerReaction('jump', {
+          particles: createParticles(
+            isBigCelebrate
+              ? ['🎉', '✨', '💖', '⭐', '🔥', '👑']
+              : ['✨', '💖', '⭐', '💕'],
+            isBigCelebrate ? 14 : 9,
+            isBigCelebrate ? 62 : 48
+          ),
+          labels: [
+            {
+              id: `l-r-reward-${now}`,
+              text: `+${rewardCoins}코인 · +${rewardXp}XP`,
+              x: 50,
+              y: 26,
+              colorClass: 'bg-amber-50 text-amber-700 border-amber-200',
+            },
+            ...(isAllClearNow
+              ? [
+                  {
+                    id: `l-r-all-${now}`,
+                    text: `루틴 100% 올클리어! (+${allClearCoins}코인)`,
+                    x: 50,
+                    y: 12,
+                    delay: 0.14,
+                    colorClass: 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-emerald-200',
+                  },
+                ]
+              : isLevelUp
+                ? [
+                    {
+                      id: `l-r-lv-${now}`,
+                      text: `LEVEL UP! Lv.${nextStats.level} (+${bonusCoins}코인)`,
+                      x: 50,
+                      y: 12,
+                      delay: 0.14,
+                      colorClass: 'bg-gradient-to-r from-amber-400 to-peach-500 text-white border-amber-200',
+                    },
+                  ]
+                : isMilestone
+                  ? [
+                      {
+                        id: `l-r-streak-${now}`,
+                        text: `🔥 ${streakResult.milestone.days}일 연속! (+${milestoneCoins}코인)`,
+                        x: 50,
+                        y: 12,
+                        delay: 0.14,
+                        colorClass: 'bg-gradient-to-r from-orange-500 to-amber-500 text-white border-orange-200',
+                      },
+                    ]
+                  : []),
+          ],
+          duration: 1000,
+        });
+
+        const praiseMessage = pickPraiseMessage({
+          priority: target.priority,
+          levelUps,
+          newLevel: nextStats.level,
+          dogName: state.dog.name,
+        });
+
+        showPraise(
+          isAllClearNow ? `오늘 루틴 100% 완료! ${state.dog.name}가 대박 기뻐해! 🎉` : praiseMessage,
+          isBigCelebrate || target.priority === 'S',
+          isBigCelebrate ? 3800 : 2800
+        );
+
+        const extras = [];
+        if (isAllClearNow) extras.push(`루틴 올클리어 +${allClearCoins}코인`);
+        if (isLevelUp) extras.push(`Lv.${nextStats.level} 보너스 +${bonusCoins}코인`);
+        if (isMilestone) extras.push(`🔥 ${streakResult.milestone.label} +${milestoneCoins}코인`);
+
+        if (extras.length > 0) {
+          showToast(`축하해요! ${extras.join(' · ')}`, 'celebrate', '🎊', 4200);
+        } else {
+          showToast(
+            `${praiseMessage} (+${rewardCoins}코인 · +${rewardXp}XP)`,
+            target.priority === 'S' ? 'celebrate' : 'success',
+            target.priority === 'S' ? '🏆' : '✨',
+            2800
+          );
+        }
+      } else {
+        // 완료 되돌리기: 보상 안전 롤백
+        const rolledBackStats = revertQuestCompletion(
+          syncedState.stats,
+          target.priority,
+          target.earnedLevelUps || 0
+        );
+
+        setState((prev) => ({
+          ...prev,
+          stats: rolledBackStats,
+          totalCompletedCount: Math.max(0, prev.totalCompletedCount - 1),
+          routines: prev.routines.map((r) =>
+            r.id === routineId ? { ...r, completed: false, earnedLevelUps: 0 } : r
+          ),
+        }));
+
+        showToast('루틴 완료를 되돌렸어요 (보상도 함께 조정됨)', 'info', '↩️', 2200);
+      }
+    },
+    [pickPraiseMessage, showPraise, showToast, state, triggerReaction]
   );
 
   // 간식 구매 & 즉시 먹이기
@@ -554,7 +871,10 @@ export default function App() {
     );
   }
 
-  const incompleteCount = state.quests.filter((q) => !q.completed).length;
+  const incompleteCount = state.quests.filter(
+    (q) => !q.completed && (!isValidDateStr(q.dueDate) || q.dueDate <= todayStr)
+  ).length;
+  const incompleteRoutineCount = (state.routines || []).filter((r) => !r.completed).length;
 
   return (
     <div className="min-h-screen w-full bg-[#F5EADF] flex justify-center">
@@ -565,7 +885,12 @@ export default function App() {
         {/* 메인 스크롤 영역 */}
         <main className="flex-1 custom-scroll px-4 pt-3.5 pb-6 space-y-3.5">
           {/* 상단 상태 바 */}
-          <StatusHeader dog={state.dog} stats={state.stats} />
+          <StatusHeader
+            dog={state.dog}
+            stats={state.stats}
+            streak={state.streak}
+            todayStr={todayStr}
+          />
 
           {/* 중앙 강아지 스테이지 */}
           <div ref={stageTopRef}>
@@ -585,9 +910,25 @@ export default function App() {
             {activeTab === 'quests' && (
               <QuestTab
                 quests={state.quests}
+                todayStr={todayStr}
                 onAddQuest={handleAddQuest}
+                onUpdateQuest={handleUpdateQuest}
                 onToggleQuest={handleToggleQuest}
                 onDeleteQuest={handleDeleteQuest}
+                onMoveOverdueToToday={handleMoveOverdueToToday}
+              />
+            )}
+
+            {activeTab === 'routines' && (
+              <RoutineTab
+                routines={state.routines || []}
+                streak={state.streak}
+                todayStr={todayStr}
+                lastRoutineAllClearDate={state.lastRoutineAllClearDate}
+                onAddRoutine={handleAddRoutine}
+                onUpdateRoutine={handleUpdateRoutine}
+                onToggleRoutine={handleToggleRoutine}
+                onDeleteRoutine={handleDeleteRoutine}
               />
             )}
 
@@ -617,6 +958,8 @@ export default function App() {
                 state={state}
                 dog={state.dog}
                 stats={state.stats}
+                streak={state.streak}
+                todayStr={todayStr}
                 ownedCount={state.ownedAccessories.length}
                 totalCompletedCount={state.totalCompletedCount}
                 onChangeBreed={handleChangeBreed}
@@ -634,7 +977,7 @@ export default function App() {
           activeTab={activeTab}
           onChangeTab={setActiveTab}
           incompleteCount={incompleteCount}
-          ownedCount={state.ownedAccessories.length}
+          incompleteRoutineCount={incompleteRoutineCount}
         />
       </div>
     </div>

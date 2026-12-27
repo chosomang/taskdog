@@ -1,14 +1,19 @@
 import {
   ACCESSORY_MAP,
   BREED_MAP,
+  CATEGORY_MAP,
+  DEFAULT_CATEGORY,
   LEVEL_UP_BONUS_COINS,
   PRIORITIES,
   STORAGE_KEY,
+  STREAK_MILESTONE_MAP,
   XP_PER_LEVEL,
   createSampleQuests,
+  createSampleRoutines,
 } from '../data/catalog';
+import { addDays, getTodayDateStr, isValidDateStr } from './date';
 
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 const REQUIRED_BACKUP_KEYS = ['dog', 'stats', 'quests'];
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -65,15 +70,44 @@ export function deepMergeWithDefaults(defaults, saved) {
 
 /**
  * 버전별 스키마 마이그레이션 레지스트리
- * 추후 v2 필드가 추가될 때 `1: (data) => ({ ...data, version: 2, ... })` 형태로 추가하세요.
+ * 추후 v3 필드가 추가될 때 `2: (data) => ({ ...data, version: 3, ... })` 형태로 추가하세요.
  */
 const MIGRATIONS = {
-  // 예시:
-  // 1: (data) => ({
-  //   ...data,
-  //   version: 2,
-  //   streak: data.streak ?? { current: 0, best: 0, lastCompletedDate: null },
-  // }),
+  1: (data) => {
+    const today = getTodayDateStr();
+    const quests = Array.isArray(data.quests)
+      ? data.quests.map((q) => {
+        if (!isPlainObject(q)) return q;
+        return {
+          ...q,
+          dueDate: isValidDateStr(q.dueDate) ? q.dueDate : null,
+          category: CATEGORY_MAP[q.category] ? q.category : DEFAULT_CATEGORY,
+        };
+      })
+      : data.quests;
+
+    return {
+      ...data,
+      version: 2,
+      quests,
+      // 기존 데이터에 routines 필드가 전혀 없을 때만 초기 샘플 루틴 1회 제공
+      routines: Array.isArray(data.routines) ? data.routines : createSampleRoutines(),
+      streak: isPlainObject(data.streak)
+        ? data.streak
+        : {
+          current: 0,
+          best: 0,
+          lastCompletedDate: null,
+          lastMilestoneDate: null,
+        },
+      lastRoutineResetDate: isValidDateStr(data.lastRoutineResetDate)
+        ? data.lastRoutineResetDate
+        : today,
+      lastRoutineAllClearDate: isValidDateStr(data.lastRoutineAllClearDate)
+        ? data.lastRoutineAllClearDate
+        : null,
+    };
+  },
 };
 
 function runVersionMigrations(data) {
@@ -97,6 +131,7 @@ function safeFiniteNumber(value, fallback) {
 }
 
 export function createDefaultState() {
+  const today = getTodayDateStr();
   return {
     version: CURRENT_SCHEMA_VERSION,
     hasOnboarded: false,
@@ -112,6 +147,15 @@ export function createDefaultState() {
       hunger: 65, // 포만감/배고픔 (0~100)
     },
     quests: createSampleQuests(),
+    routines: createSampleRoutines(),
+    streak: {
+      current: 0,
+      best: 0,
+      lastCompletedDate: null,
+      lastMilestoneDate: null,
+    },
+    lastRoutineResetDate: today,
+    lastRoutineAllClearDate: null,
     ownedAccessories: [],
     equipped: {
       head: null,
@@ -119,6 +163,78 @@ export function createDefaultState() {
       neck: null,
     },
     totalCompletedCount: 0,
+  };
+}
+
+/**
+ * 날짜가 바뀌었을 때 일일 루틴의 completed 상태를 자동으로 초기화합니다.
+ */
+export function resetDailyRoutinesIfNeeded(state, todayStr = getTodayDateStr()) {
+  if (!isPlainObject(state)) return state;
+  if (state.lastRoutineResetDate === todayStr) return state;
+
+  const routines = Array.isArray(state.routines)
+    ? state.routines.map((r) => ({
+      ...r,
+      completed: false,
+      earnedLevelUps: 0,
+    }))
+    : [];
+
+  return {
+    ...state,
+    routines,
+    lastRoutineResetDate: todayStr,
+  };
+}
+
+/**
+ * 매일 최소 1개 이상의 퀘스트 또는 루틴을 완료했을 때 스트릭을 갱신합니다.
+ * - 오늘 이미 카운트되었으면 중복 증가하지 않습니다.
+ * - 어제 완료 기록이 있으면 +1일, 하루 이상 건너뛰었으면 1일로 리셋합니다.
+ * - 마일스톤(3, 7, 14, 30일) 달성 시 보너스 코인 정보를 반환합니다.
+ */
+export function applyStreakProgress(streak, todayStr = getTodayDateStr()) {
+  const safeStreak = {
+    current: Math.max(0, Math.floor(safeFiniteNumber(streak?.current, 0))),
+    best: Math.max(0, Math.floor(safeFiniteNumber(streak?.best, 0))),
+    lastCompletedDate: isValidDateStr(streak?.lastCompletedDate)
+      ? streak.lastCompletedDate
+      : null,
+    lastMilestoneDate: isValidDateStr(streak?.lastMilestoneDate)
+      ? streak.lastMilestoneDate
+      : null,
+  };
+
+  if (safeStreak.lastCompletedDate === todayStr) {
+    return {
+      nextStreak: safeStreak,
+      incremented: false,
+      milestone: null,
+    };
+  }
+
+  const yesterdayStr = addDays(todayStr, -1);
+  const nextCurrent =
+    safeStreak.lastCompletedDate === yesterdayStr ? safeStreak.current + 1 : 1;
+  const nextBest = Math.max(safeStreak.best, nextCurrent);
+
+  const milestoneCandidate = STREAK_MILESTONE_MAP[nextCurrent] || null;
+  const milestone =
+    milestoneCandidate && safeStreak.lastMilestoneDate !== todayStr
+      ? milestoneCandidate
+      : null;
+
+  return {
+    nextStreak: {
+      ...safeStreak,
+      current: nextCurrent,
+      best: nextBest,
+      lastCompletedDate: todayStr,
+      lastMilestoneDate: milestone ? todayStr : safeStreak.lastMilestoneDate,
+    },
+    incremented: true,
+    milestone,
   };
 }
 
@@ -152,29 +268,79 @@ export function migrateAndNormalizeState(rawInput, { forceOnboarded = false } = 
     const val = merged.equipped?.[slot];
     equipped[slot] =
       typeof val === 'string' &&
-      ownedAccessories.includes(val) &&
-      ACCESSORY_MAP[val]?.slot === slot
+        ownedAccessories.includes(val) &&
+        ACCESSORY_MAP[val]?.slot === slot
         ? val
         : null;
   }
 
-  // 퀘스트 목록 안전 보정
+  // 퀘스트 목록 안전 보정 (기존 날짜 없는 퀘스트는 null 유지, 카테고리 없으면 'work')
   const quests = Array.isArray(merged.quests)
     ? merged.quests
-        .filter((q) => isPlainObject(q) && typeof q.title === 'string' && q.title.trim())
-        .map((q, idx) => ({
-          ...q,
-          id:
-            typeof q.id === 'string' && q.id.trim()
-              ? q.id
-              : `q-restored-${Date.now()}-${idx}`,
-          title: q.title.trim(),
-          priority: PRIORITIES[q.priority] ? q.priority : 'A',
-          completed: Boolean(q.completed),
-          createdAt: safeFiniteNumber(q.createdAt, Date.now() - idx),
-          earnedLevelUps: Math.max(0, Math.floor(safeFiniteNumber(q.earnedLevelUps, 0))),
-        }))
+      .filter((q) => isPlainObject(q) && typeof q.title === 'string' && q.title.trim())
+      .map((q, idx) => ({
+        ...q,
+        id:
+          typeof q.id === 'string' && q.id.trim()
+            ? q.id
+            : `q-restored-${Date.now()}-${idx}`,
+        title: q.title.trim(),
+        priority: PRIORITIES[q.priority] ? q.priority : 'A',
+        category: CATEGORY_MAP[q.category] ? q.category : DEFAULT_CATEGORY,
+        dueDate: isValidDateStr(q.dueDate) ? q.dueDate : null,
+        completed: Boolean(q.completed),
+        createdAt: safeFiniteNumber(q.createdAt, Date.now() - idx),
+        earnedLevelUps: Math.max(0, Math.floor(safeFiniteNumber(q.earnedLevelUps, 0))),
+      }))
     : defaults.quests;
+
+  // 일일 루틴 목록 안전 보정
+  const routines = Array.isArray(merged.routines)
+    ? merged.routines
+      .filter((r) => isPlainObject(r) && typeof r.title === 'string' && r.title.trim())
+      .map((r, idx) => ({
+        ...r,
+        id:
+          typeof r.id === 'string' && r.id.trim()
+            ? r.id
+            : `r-restored-${Date.now()}-${idx}`,
+        title: r.title.trim(),
+        priority: PRIORITIES[r.priority] ? r.priority : 'A',
+        category: CATEGORY_MAP[r.category] ? r.category : DEFAULT_CATEGORY,
+        completed: Boolean(r.completed),
+        createdAt: safeFiniteNumber(r.createdAt, Date.now() - idx),
+        earnedLevelUps: Math.max(0, Math.floor(safeFiniteNumber(r.earnedLevelUps, 0))),
+      }))
+    : defaults.routines;
+
+  // 스트릭 안전 보정
+  const rawStreakCurrent = Math.max(
+    0,
+    Math.floor(safeFiniteNumber(merged.streak?.current, 0))
+  );
+  const rawStreakBest = Math.max(
+    rawStreakCurrent,
+    Math.floor(safeFiniteNumber(merged.streak?.best, 0))
+  );
+  const normalizedStreak = {
+    ...merged.streak,
+    current: rawStreakCurrent,
+    best: rawStreakBest,
+    lastCompletedDate: isValidDateStr(merged.streak?.lastCompletedDate)
+      ? merged.streak.lastCompletedDate
+      : null,
+    lastMilestoneDate: isValidDateStr(merged.streak?.lastMilestoneDate)
+      ? merged.streak.lastMilestoneDate
+      : null,
+  };
+
+  const today = getTodayDateStr();
+  const lastRoutineResetDate = isValidDateStr(merged.lastRoutineResetDate)
+    ? merged.lastRoutineResetDate
+    : today;
+  const lastRoutineAllClearDate = isValidDateStr(merged.lastRoutineAllClearDate)
+    ? merged.lastRoutineAllClearDate
+    : null;
 
   // 스탯 안전 보정 (향후 추가 스탯도 defaults 통해 보존)
   const normalizedStats = {
@@ -186,7 +352,7 @@ export function migrateAndNormalizeState(rawInput, { forceOnboarded = false } = 
     hunger: clamp(Math.floor(safeFiniteNumber(merged.stats?.hunger, defaults.stats.hunger)), 0, 100),
   };
 
-  return {
+  const normalizedState = {
     ...merged,
     version: Math.max(CURRENT_SCHEMA_VERSION, safeFiniteNumber(merged.version, CURRENT_SCHEMA_VERSION)),
     hasOnboarded: forceOnboarded ? true : Boolean(merged.hasOnboarded),
@@ -197,10 +363,17 @@ export function migrateAndNormalizeState(rawInput, { forceOnboarded = false } = 
     },
     stats: normalizedStats,
     quests,
+    routines,
+    streak: normalizedStreak,
+    lastRoutineResetDate,
+    lastRoutineAllClearDate,
     ownedAccessories,
     equipped,
     totalCompletedCount: Math.max(0, Math.floor(safeFiniteNumber(merged.totalCompletedCount, 0))),
   };
+
+  // 날짜가 바뀐 경우 일일 루틴 완료 상태 자동 초기화
+  return resetDailyRoutinesIfNeeded(normalizedState, today);
 }
 
 /**
@@ -287,6 +460,22 @@ export function parseAndValidateBackup(jsonText) {
 
   const normalized = migrateAndNormalizeState(parsed, { forceOnboarded: true });
   return { ok: true, state: normalized };
+}
+
+/**
+ * 화면에 표시할 유효 연속 달성일 계산
+ * (어제 또는 오늘 완료 기록이 있으면 유지, 하루 이상 건너뛰었으면 0으로 표시)
+ */
+export function getActiveStreakDays(streak, todayStr = getTodayDateStr()) {
+  if (!streak || !isValidDateStr(streak.lastCompletedDate)) return 0;
+  const yesterdayStr = addDays(todayStr, -1);
+  if (
+    streak.lastCompletedDate === todayStr ||
+    streak.lastCompletedDate === yesterdayStr
+  ) {
+    return Math.max(0, Math.floor(safeFiniteNumber(streak.current, 0)));
+  }
+  return 0;
 }
 
 /**
