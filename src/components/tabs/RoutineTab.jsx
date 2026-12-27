@@ -7,6 +7,7 @@ import {
   ROUTINE_ALL_CLEAR_BONUS_COINS,
   STREAK_MILESTONES,
 } from '../../data/catalog';
+import { addDays, getKoreanWeekday, parseDateStr } from '../../utils/date';
 import { getActiveStreakDays } from '../../utils/storage';
 import {
   CategoryBadge,
@@ -160,6 +161,48 @@ export default function RoutineTab({
   const nextMilestone = STREAK_MILESTONES.find((m) => m.days > activeStreak) || null;
   const completedTodayForStreak = streak?.lastCompletedDate === todayStr;
 
+  const todayLabel = useMemo(() => {
+    const todayDate = parseDateStr(todayStr) || new Date();
+    const weekday = getKoreanWeekday(todayStr) || ['일', '월', '화', '수', '목', '금', '토'][todayDate.getDay()];
+    return `${todayDate.getFullYear()}년 ${todayDate.getMonth() + 1}월 ${todayDate.getDate()}일 (${weekday})`;
+  }, [todayStr]);
+
+  const weekDays = useMemo(() => {
+    const todayDate = parseDateStr(todayStr) || new Date();
+    const dayOfWeek = todayDate.getDay(); // 0(일) ~ 6(토)
+    const offsetFromMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const mondayStr = addDays(todayStr, offsetFromMonday);
+    const labels = ['월', '화', '수', '목', '금', '토', '일'];
+    const streakEndStr = streak?.lastCompletedDate || null;
+    const streakStartStr =
+      activeStreak > 0 && streakEndStr ? addDays(streakEndStr, -(activeStreak - 1)) : null;
+
+    return labels.map((label, idx) => {
+      const dateStr = addDays(mondayStr, idx);
+      const parsed = parseDateStr(dateStr);
+      const isToday = dateStr === todayStr;
+      const isFuture = dateStr > todayStr;
+      const isAllClear =
+        (isToday && (allClearedToday || bonusClaimedToday)) ||
+        (!isFuture && dateStr === lastRoutineAllClearDate);
+      const isPartialToday = isToday && !isAllClear && completedCount > 0;
+      const inStreak =
+        !isFuture &&
+        Boolean(streakStartStr && streakEndStr && dateStr >= streakStartStr && dateStr <= streakEndStr);
+
+      return {
+        dateStr,
+        label,
+        day: parsed ? parsed.getDate() : '',
+        isToday,
+        isFuture,
+        isAllClear,
+        isPartialToday,
+        inStreak,
+      };
+    });
+  }, [todayStr, activeStreak, streak?.lastCompletedDate, allClearedToday, bonusClaimedToday, lastRoutineAllClearDate, completedCount]);
+
   // 카테고리별 전체 루틴 개수 (칩 뱃지)
   const categoryCounts = useMemo(() => {
     const counts = { all: 0 };
@@ -191,6 +234,72 @@ export default function RoutineTab({
 
   return (
     <div className="space-y-3 animate-fade-up">
+      {/* 오늘 날짜 및 주간(월~일) 미니 스트립 */}
+      <section className="rounded-3xl border border-cream-300/90 bg-white px-4 py-3 shadow-soft space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-extrabold text-cocoa-900 tabular-nums">
+            {todayLabel}
+          </p>
+          <span className="text-[11px] font-bold text-sage-500 whitespace-nowrap tabular-nums">
+            {allClearedToday || bonusClaimedToday
+              ? '오늘 완료'
+              : completedCount > 0
+                ? `${completedCount}/${totalCount} 진행`
+                : '이번 주'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-7 gap-1">
+          {weekDays.map((d) => {
+            const indicator = d.isFuture ? null : d.isAllClear ? (
+              <span className="text-[10px] font-extrabold leading-none text-emerald-600" aria-label="완료">
+                ✓
+              </span>
+            ) : d.isPartialToday || d.inStreak ? (
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  d.isPartialToday ? 'bg-sage-500' : 'bg-orange-400'
+                }`}
+                aria-label="달성"
+              />
+            ) : (
+              <span className="h-1.5 w-1.5 rounded-full bg-cream-200" aria-label="미달성" />
+            );
+
+            return (
+              <div
+                key={d.dateStr}
+                className={`flex flex-col items-center justify-center rounded-2xl border py-1.5 px-0.5 transition ${
+                  d.isToday
+                    ? 'border-sage-400 bg-sage-100/70 shadow-sm'
+                    : d.isFuture
+                      ? 'border-transparent bg-cream-50/60 opacity-50'
+                      : 'border-cream-200/80 bg-cream-50/70'
+                }`}
+              >
+                <span
+                  className={`text-[10px] font-bold leading-none ${
+                    d.isToday ? 'text-emerald-700' : 'text-cocoa-400'
+                  }`}
+                >
+                  {d.label}
+                </span>
+                <span
+                  className={`mt-1 text-xs font-extrabold leading-none tabular-nums ${
+                    d.isToday ? 'text-cocoa-900' : 'text-cocoa-600'
+                  }`}
+                >
+                  {d.day}
+                </span>
+                <div className="mt-1 flex h-2.5 items-center justify-center">
+                  {indicator}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       {/* 오늘 루틴 진행률 카드 */}
       <section className="rounded-3xl border border-cream-300/90 bg-white p-4 shadow-soft space-y-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -352,9 +461,14 @@ export default function RoutineTab({
                     <CategoryBadge categoryId={routine.category} />
                     <span className="text-[10px] font-semibold text-amber-700">+{p.coins}💰</span>
                     <span className="text-[10px] font-semibold text-peach-600">+{p.xp}XP</span>
-                    {routine.completed && (
-                      <span className="rounded-full bg-sage-100 px-1.5 py-0.5 text-[10px] font-bold text-sage-500 leading-none">
-                        완료됨
+                    {routine.completed ? (
+                      <span className="inline-flex items-center gap-0.5 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 leading-none">
+                        <span>✓</span>
+                        <span>오늘 완료</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-0.5 rounded-full border border-cream-300 bg-cream-50 px-1.5 py-0.5 text-[10px] font-bold text-cocoa-500 leading-none">
+                        <span>오늘 대기</span>
                       </span>
                     )}
                   </div>

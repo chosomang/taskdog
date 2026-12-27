@@ -77,13 +77,13 @@ const MIGRATIONS = {
     const today = getTodayDateStr();
     const quests = Array.isArray(data.quests)
       ? data.quests.map((q) => {
-        if (!isPlainObject(q)) return q;
-        return {
-          ...q,
-          dueDate: isValidDateStr(q.dueDate) ? q.dueDate : null,
-          category: CATEGORY_MAP[q.category] ? q.category : DEFAULT_CATEGORY,
-        };
-      })
+          if (!isPlainObject(q)) return q;
+          return {
+            ...q,
+            dueDate: isValidDateStr(q.dueDate) ? q.dueDate : null,
+            category: CATEGORY_MAP[q.category] ? q.category : DEFAULT_CATEGORY,
+          };
+        })
       : data.quests;
 
     return {
@@ -95,11 +95,11 @@ const MIGRATIONS = {
       streak: isPlainObject(data.streak)
         ? data.streak
         : {
-          current: 0,
-          best: 0,
-          lastCompletedDate: null,
-          lastMilestoneDate: null,
-        },
+            current: 0,
+            best: 0,
+            lastCompletedDate: null,
+            lastMilestoneDate: null,
+          },
       lastRoutineResetDate: isValidDateStr(data.lastRoutineResetDate)
         ? data.lastRoutineResetDate
         : today,
@@ -175,10 +175,10 @@ export function resetDailyRoutinesIfNeeded(state, todayStr = getTodayDateStr()) 
 
   const routines = Array.isArray(state.routines)
     ? state.routines.map((r) => ({
-      ...r,
-      completed: false,
-      earnedLevelUps: 0,
-    }))
+        ...r,
+        completed: false,
+        earnedLevelUps: 0,
+      }))
     : [];
 
   return {
@@ -268,8 +268,8 @@ export function migrateAndNormalizeState(rawInput, { forceOnboarded = false } = 
     const val = merged.equipped?.[slot];
     equipped[slot] =
       typeof val === 'string' &&
-        ownedAccessories.includes(val) &&
-        ACCESSORY_MAP[val]?.slot === slot
+      ownedAccessories.includes(val) &&
+      ACCESSORY_MAP[val]?.slot === slot
         ? val
         : null;
   }
@@ -277,40 +277,40 @@ export function migrateAndNormalizeState(rawInput, { forceOnboarded = false } = 
   // 퀘스트 목록 안전 보정 (기존 날짜 없는 퀘스트는 null 유지, 카테고리 없으면 'work')
   const quests = Array.isArray(merged.quests)
     ? merged.quests
-      .filter((q) => isPlainObject(q) && typeof q.title === 'string' && q.title.trim())
-      .map((q, idx) => ({
-        ...q,
-        id:
-          typeof q.id === 'string' && q.id.trim()
-            ? q.id
-            : `q-restored-${Date.now()}-${idx}`,
-        title: q.title.trim(),
-        priority: PRIORITIES[q.priority] ? q.priority : 'A',
-        category: CATEGORY_MAP[q.category] ? q.category : DEFAULT_CATEGORY,
-        dueDate: isValidDateStr(q.dueDate) ? q.dueDate : null,
-        completed: Boolean(q.completed),
-        createdAt: safeFiniteNumber(q.createdAt, Date.now() - idx),
-        earnedLevelUps: Math.max(0, Math.floor(safeFiniteNumber(q.earnedLevelUps, 0))),
-      }))
+        .filter((q) => isPlainObject(q) && typeof q.title === 'string' && q.title.trim())
+        .map((q, idx) => ({
+          ...q,
+          id:
+            typeof q.id === 'string' && q.id.trim()
+              ? q.id
+              : `q-restored-${Date.now()}-${idx}`,
+          title: q.title.trim(),
+          priority: PRIORITIES[q.priority] ? q.priority : 'A',
+          category: CATEGORY_MAP[q.category] ? q.category : DEFAULT_CATEGORY,
+          dueDate: isValidDateStr(q.dueDate) ? q.dueDate : null,
+          completed: Boolean(q.completed),
+          createdAt: safeFiniteNumber(q.createdAt, Date.now() - idx),
+          earnedLevelUps: Math.max(0, Math.floor(safeFiniteNumber(q.earnedLevelUps, 0))),
+        }))
     : defaults.quests;
 
   // 일일 루틴 목록 안전 보정
   const routines = Array.isArray(merged.routines)
     ? merged.routines
-      .filter((r) => isPlainObject(r) && typeof r.title === 'string' && r.title.trim())
-      .map((r, idx) => ({
-        ...r,
-        id:
-          typeof r.id === 'string' && r.id.trim()
-            ? r.id
-            : `r-restored-${Date.now()}-${idx}`,
-        title: r.title.trim(),
-        priority: PRIORITIES[r.priority] ? r.priority : 'A',
-        category: CATEGORY_MAP[r.category] ? r.category : DEFAULT_CATEGORY,
-        completed: Boolean(r.completed),
-        createdAt: safeFiniteNumber(r.createdAt, Date.now() - idx),
-        earnedLevelUps: Math.max(0, Math.floor(safeFiniteNumber(r.earnedLevelUps, 0))),
-      }))
+        .filter((r) => isPlainObject(r) && typeof r.title === 'string' && r.title.trim())
+        .map((r, idx) => ({
+          ...r,
+          id:
+            typeof r.id === 'string' && r.id.trim()
+              ? r.id
+              : `r-restored-${Date.now()}-${idx}`,
+          title: r.title.trim(),
+          priority: PRIORITIES[r.priority] ? r.priority : 'A',
+          category: CATEGORY_MAP[r.category] ? r.category : DEFAULT_CATEGORY,
+          completed: Boolean(r.completed),
+          createdAt: safeFiniteNumber(r.createdAt, Date.now() - idx),
+          earnedLevelUps: Math.max(0, Math.floor(safeFiniteNumber(r.earnedLevelUps, 0))),
+        }))
     : defaults.routines;
 
   // 스트릭 안전 보정
